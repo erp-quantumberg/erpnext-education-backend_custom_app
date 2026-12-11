@@ -46,6 +46,7 @@ fixtures = [
 # include js, css files in header of desk.html
 # app_include_css = "/assets/backend_custom_app/css/backend_custom_app.css"
 app_include_js = [
+    "/assets/backend_custom_app/js/qagent_stability.js?v=1",
     "/assets/backend_custom_app/js/messages_notifications.js?v=11",
     "/assets/backend_custom_app/js/attendance_list_filters.js?v=1",
 ]

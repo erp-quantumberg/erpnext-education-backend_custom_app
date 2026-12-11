@@ -120,6 +120,166 @@ if (!window.backendDashboardThemeSync) {
 	})();
 }
 
+window.backendDashboardLanguageTranslator = (function () {
+	var STORAGE_KEY = 'desk_auto_translate_language';
+	var cachedSettings = null;
+	var settingsPromise = null;
+
+	var LANGUAGE_LABELS = {
+		en: 'English',
+		kn: 'Kannada (ಕನ್ನಡ)',
+		hi: 'Hindi (हिन्दी)',
+		ta: 'Tamil (தமிழ்)',
+		te: 'Telugu (తెలుగు)'
+	};
+
+	function $(selector) {
+		return Array.prototype.slice.call(document.querySelectorAll(selector));
+	}
+
+	function getStored(key) {
+		try { return localStorage.getItem(key); } catch (error) { return null; }
+	}
+
+	function languageLabel(language) {
+		return LANGUAGE_LABELS[language] || language;
+	}
+
+	function getSettings() {
+		if (cachedSettings) return Promise.resolve(cachedSettings);
+		if (settingsPromise) return settingsPromise;
+		if (!window.frappe || typeof frappe.call !== 'function') {
+			return Promise.resolve({ enabled: false, languages: [], default_language: 'en' });
+		}
+
+		settingsPromise = new Promise(function (resolve) {
+			frappe.call({
+				method: 'custom_login.api.translator.get_settings',
+				callback: function (response) {
+					cachedSettings = (response && response.message) || { enabled: false };
+					settingsPromise = null;
+					resolve(cachedSettings);
+				},
+				error: function () {
+					cachedSettings = { enabled: false, languages: [], default_language: 'en' };
+					settingsPromise = null;
+					resolve(cachedSettings);
+				}
+			});
+		});
+
+		return settingsPromise;
+	}
+
+	function currentLanguage(settings) {
+		var source = (settings && settings.default_language) || 'en';
+		var languages = (settings && settings.languages) || [];
+		var language = getStored(STORAGE_KEY) || source;
+		return languages.indexOf(language) === -1 ? source : language;
+	}
+
+	function sync(language) {
+		$('.backend-dashboard-language-select, .student-language-translator').forEach(function (select) {
+			select.value = language;
+		});
+		window.dispatchEvent(new CustomEvent('backend-dashboard-language-change', { detail: { language: language } }));
+	}
+
+	function triggerCustomLoginTranslator(language) {
+		var captured = null;
+		var desktop = { add_menu_item: function (item) { captured = item; } };
+		var jQuery = window.jQuery || window.$;
+		if (!jQuery || typeof jQuery(document).trigger !== 'function') return;
+
+		// custom_login registers this item on Frappe's desktop_screen event.
+		jQuery(document).trigger('desktop_screen', [{ desktop: desktop }]);
+		if (!captured || typeof captured.onClick !== 'function') return;
+		if (captured.condition && !captured.condition()) return;
+
+		captured.onClick();
+
+		window.setTimeout(function () {
+			var select = document.querySelector('.dat-translator-dialog .dat-language-select') ||
+				document.querySelector('.dat-language-select');
+			if (!select) return;
+
+			if (!select.querySelector('option[value="' + language + '"]')) return;
+			select.value = language;
+
+			var modal = select.closest('.modal') || document;
+			var apply = modal.querySelector('.standard-actions .btn-primary, .btn-primary') ||
+				document.querySelector('.modal.show .standard-actions .btn-primary');
+			if (apply) apply.click();
+		}, 250);
+	}
+
+	function apply(language) {
+		return getSettings().then(function (settings) {
+			if (!settings || !settings.enabled) return;
+			var languages = Array.isArray(settings.languages) ? settings.languages : [];
+			if (languages.indexOf(language) === -1) return;
+
+			triggerCustomLoginTranslator(language);
+			sync(language);
+		});
+	}
+
+	function renderSelect(select) {
+		select.classList.add('notranslate');
+		select.setAttribute('aria-label', 'Select Language');
+		select.setAttribute('title', 'Select Language');
+
+		getSettings().then(function (settings) {
+			var enabled = !!(settings && settings.enabled);
+			var languages = enabled && Array.isArray(settings.languages) ? settings.languages : [];
+			var value = currentLanguage(settings || {});
+			var label = (settings && settings.select_language_label) || 'Select Language';
+
+			select.setAttribute('aria-label', label);
+			select.setAttribute('title', label);
+			select.innerHTML = '';
+			select.disabled = !enabled;
+			select.hidden = !enabled;
+			if (select.parentNode && select.parentNode.classList && select.parentNode.classList.contains('backend-dashboard-language-mobile')) {
+				select.parentNode.hidden = !enabled;
+			}
+
+			languages.forEach(function (language) {
+				var option = document.createElement('option');
+				option.value = language;
+				option.textContent = languageLabel(language);
+				select.appendChild(option);
+			});
+
+			if (!languages.length && value) {
+				var currentOption = document.createElement('option');
+				currentOption.value = value;
+				currentOption.textContent = languageLabel(value);
+				select.appendChild(currentOption);
+			}
+
+			select.value = value;
+		});
+	}
+
+	function attach(select) {
+		select.className = (select.className ? select.className + ' ' : '') + 'backend-dashboard-language-select';
+		select.addEventListener('change', function () { apply(select.value); });
+		renderSelect(select);
+		return select;
+	}
+
+	return {
+		getSettings: getSettings,
+		apply: apply,
+		currentLanguage: currentLanguage,
+		languageLabel: languageLabel,
+		renderSelect: renderSelect,
+		attach: attach,
+		sync: sync
+	};
+})();
+
 window.backendDashboardTopbarCreate = function (page, role) {
 	var wrapper = page.wrapper && page.wrapper[0];
 	var pageHead = page.page_head && page.page_head[0];
@@ -134,7 +294,7 @@ window.backendDashboardTopbarCreate = function (page, role) {
 		style = document.createElement('link');
 		style.id = 'backend-dashboard-topbar-style';
 		style.rel = 'stylesheet';
-		style.href = '/assets/backend_custom_app/css/desk_dashboard_topbar.css';
+		style.href = '/assets/backend_custom_app/css/desk_dashboard_topbar.css?v=8';
 		document.head.appendChild(style);
 	}
 
@@ -221,6 +381,16 @@ window.backendDashboardTopbarCreate = function (page, role) {
 	userInfo.appendChild(emailEl);
 	userInfo.appendChild(roleEl);
 	menu.appendChild(userInfo);
+
+	var mobileLanguageWrap = document.createElement('div');
+	mobileLanguageWrap.className = 'backend-dashboard-language-mobile';
+	var mobileLanguageLabel = document.createElement('span');
+	mobileLanguageLabel.className = 'backend-dashboard-language-mobile-label';
+	mobileLanguageLabel.textContent = 'Language';
+	var mobileLanguage = window.backendDashboardLanguageTranslator.attach(document.createElement('select'));
+	mobileLanguageWrap.appendChild(mobileLanguageLabel);
+	mobileLanguageWrap.appendChild(mobileLanguage);
+	menu.appendChild(mobileLanguageWrap);
 
 	function closeMenu() {
 		menu.classList.remove('is-open');
@@ -322,26 +492,6 @@ window.backendDashboardTopbarCreate = function (page, role) {
 			frappe.ui.toolbar.route_to_user();
 		}
 	});
-	addMenuItem('Toggle Theme', function () {
-		toggleTheme();
-	});
-	addMenuItem('About', function () {
-		if (frappe.ui && frappe.ui.toolbar && frappe.ui.toolbar.show_about) {
-			frappe.ui.toolbar.show_about();
-		}
-	});
-	addMenuItem('Frappe Support', function () {
-		window.open('https://support.frappe.io/help', '_blank');
-	});
-	addMenuItem('Reset Desktop Layout', function () {
-		frappe.xcall('frappe.desk.doctype.desktop_layout.desktop_layout.delete_layout').then(function () {
-			if (frappe.ui && frappe.ui.toolbar && frappe.ui.toolbar.clear_cache) {
-				frappe.ui.toolbar.clear_cache();
-			}
-		}, function () {
-			frappe.msgprint(__('Unable to reset the desktop layout.'));
-		});
-	});
 	addMenuItem('Logout', function () {
 		frappe.app.logout();
 	});
@@ -386,6 +536,10 @@ window.backendDashboardTopbarCreate = function (page, role) {
 		}
 	});
 
+	var language = window.backendDashboardLanguageTranslator.attach(document.createElement('select'));
+	language.classList.add('backend-dashboard-language-desktop');
+
+	actions.appendChild(language);
 	actions.appendChild(theme);
 	actions.appendChild(avatarButton);
 	bar.appendChild(leading);
