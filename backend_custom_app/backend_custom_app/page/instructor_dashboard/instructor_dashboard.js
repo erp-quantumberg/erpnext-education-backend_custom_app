@@ -38,7 +38,7 @@ frappe.pages['instructor-dashboard'].on_page_load = function (wrapper) {
         frame.style.height = Math.max(available, 320) + 'px';
     }
 
-    $.getScript('/assets/backend_custom_app/js/desk_dashboard_topbar.js?v=7')
+    $.getScript('/assets/backend_custom_app/js/desk_dashboard_topbar.js?v=9')
         .done(function () {
             backendDashboardTopbarCreate(page, 'Instructor');
             fitFrame();

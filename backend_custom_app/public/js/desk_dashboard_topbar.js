@@ -185,6 +185,25 @@ window.backendDashboardLanguageTranslator = (function () {
 		window.dispatchEvent(new CustomEvent('backend-dashboard-language-change', { detail: { language: language } }));
 	}
 
+	function confirmPendingFrappeConsent() {
+		// custom_login shows a Frappe confirm modal (not window.confirm) when
+		// approval is required. Our auto-click on Apply triggers it; confirm it
+		// so the translation actually applies instead of hanging.
+		[150, 350, 700, 1200].forEach(function (wait) {
+			window.setTimeout(function () {
+				var modals = Array.prototype.slice.call(document.querySelectorAll('.modal.show'));
+				modals.forEach(function (modal) {
+					if (modal.querySelector('.dat-translator-dialog')) return;
+					var body = modal.querySelector('.modal-body, .msgprint, .frappe-confirm-message');
+					var text = body ? (body.textContent || '') : '';
+					if (text.indexOf('GTranslate') === -1) return;
+					var yes = modal.querySelector('.btn-primary, .btn-modal-primary');
+					if (yes) yes.click();
+				});
+			}, wait);
+		});
+	}
+
 	function triggerCustomLoginTranslator(language) {
 		var captured = null;
 		var desktop = { add_menu_item: function (item) { captured = item; } };
@@ -209,7 +228,10 @@ window.backendDashboardLanguageTranslator = (function () {
 			var modal = select.closest('.modal') || document;
 			var apply = modal.querySelector('.standard-actions .btn-primary, .btn-primary') ||
 				document.querySelector('.modal.show .standard-actions .btn-primary');
-			if (apply) apply.click();
+			if (apply) {
+				apply.click();
+				confirmPendingFrappeConsent();
+			}
 		}, 250);
 	}
 
@@ -294,7 +316,7 @@ window.backendDashboardTopbarCreate = function (page, role) {
 		style = document.createElement('link');
 		style.id = 'backend-dashboard-topbar-style';
 		style.rel = 'stylesheet';
-		style.href = '/assets/backend_custom_app/css/desk_dashboard_topbar.css?v=8';
+		style.href = '/assets/backend_custom_app/css/desk_dashboard_topbar.css?v=9';
 		document.head.appendChild(style);
 	}
 

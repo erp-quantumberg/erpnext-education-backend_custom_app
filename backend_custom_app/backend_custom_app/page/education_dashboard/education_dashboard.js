@@ -82,7 +82,7 @@ frappe.pages['education-dashboard'].on_page_load = function (wrapper) {
         });
     }
 
-    $.getScript('/assets/backend_custom_app/js/desk_dashboard_topbar.js?v=7')
+    $.getScript('/assets/backend_custom_app/js/desk_dashboard_topbar.js?v=9')
         .done(function () {
             backendDashboardTopbarCreate(page, 'Administrator');
             fitFrame();
